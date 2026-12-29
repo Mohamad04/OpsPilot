@@ -1,5 +1,20 @@
 # Phase 4E — Isolated Playwright E2E testing
 
+## Fixture infrastructure follow-up ? 2026-11-03
+
+The [test-only fixture infrastructure](e2e-incident-fixture-infrastructure.md)
+implements dry-run-first preparation of 21 Alpha incidents on five services and
+no Beta incidents. Production SSRF protection and application authorisation remain
+unchanged. The five mutation scenarios now require distinct incident IDs; their
+exact variables and recovery procedure are in that guide. Read-only scenarios
+retain E2E_INCIDENT_ID. The environment checker reports the five additional UUID
+prerequisites without changing the private file.
+
+Live provisioning, full authenticated browser acceptance, all six responsive
+widths and screenshots remain pending. Earlier dated results below are historical.
+No E2E write/demo/screenshot flag was enabled for this implementation.
+
+
 ## Implementation and actual acceptance status
 
 Playwright Test **1.64.1** was installed as a frontend development dependency with

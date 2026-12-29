@@ -7,6 +7,10 @@ import type { IncidentStatus } from "../src/types/Incident";
 const nextOperationalState: Partial<Record<IncidentStatus, IncidentStatus>> = {
     OPEN: "ACKNOWLEDGED", ACKNOWLEDGED: "INVESTIGATING", INVESTIGATING: "MITIGATED", MITIGATED: "INVESTIGATING",
 };
+const lifecycleTest = test.extend({ incidentLane: "lifecycle" });
+const conflictTest = test.extend({ incidentLane: "conflict" });
+const assignmentTest = test.extend({ incidentLane: "owner-assignment" });
+const commentTest = test.extend({ incidentLane: "comment" });
 async function change(page: Page, org: string, id: string, label: string) {
     await page.getByRole("region", { name: "Lifecycle", exact: true }).getByRole("button", { name: label, exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Change incident status?" });
@@ -15,7 +19,7 @@ async function change(page: Page, org: string, id: string, label: string) {
         && new URL(response.url()).pathname === `/api/organisations/${org}/incidents/${id}/status` && response.request().method() === "PATCH");
     await dialog.getByRole("button", { name: "Confirm change" }).click(); return response;
 }
-test("a valid confirmed lifecycle transition persists its human timeline event", async ({ page, workspace }, info) => {
+lifecycleTest("a valid confirmed lifecycle transition persists its human timeline event", async ({ page, workspace }, info) => {
     const before = await requireWrites(workspace, info); const next = nextOperationalState[before.status];
     if (!next) blocked(info, "Lifecycle write fixture must be an ongoing incident");
     expect(["OWNER", "ADMIN", "ENGINEER"]).toContain(workspace.organisation.currentUserRole);
@@ -27,7 +31,7 @@ test("a valid confirmed lifecycle transition persists its human timeline event",
     expect(events.content.some(event => event.eventType === "STATUS_CHANGED" && event.actorUserId === workspace.organisation.currentUserId
         && event.previousStatus === before.status && event.newStatus === next)).toBe(true);
 });
-test("two real tabs reject a stale lifecycle version with HTTP 409 and refresh without replay", async ({ page, workspace, context }, info) => {
+conflictTest("two real tabs reject a stale lifecycle version with HTTP 409 and refresh without replay", async ({ page, workspace, context }, info) => {
     const before = await requireWrites(workspace, info); const next = nextOperationalState[before.status];
     if (!next) blocked(info, "Version-conflict write fixture must be ongoing");
     await workspace.goto(`/incidents/${before.id}`);
@@ -46,7 +50,7 @@ test("two real tabs reject a stale lifecycle version with HTTP 409 and refresh w
         expect(writes).toBe(1);
     } finally { await other.close(); }
 });
-test("OWNER or ADMIN can assign, reassign and unassign an eligible demo member", async ({ page, workspace }, info) => {
+assignmentTest("OWNER or ADMIN can assign, reassign and unassign an eligible demo member", async ({ page, workspace }, info) => {
     const before = await requireWrites(workspace, info);
     if (!nextOperationalState[before.status]) blocked(info, "Assignment write fixture must be an ongoing incident");
     expect(["OWNER", "ADMIN"]).toContain(workspace.organisation.currentUserRole);
@@ -69,7 +73,7 @@ test("OWNER or ADMIN can assign, reassign and unassign an eligible demo member",
     await page.getByRole("dialog").getByRole("button", { name: "Confirm change" }).click(); expect((await pending).status()).toBe(200);
     expect((await workspace.incident()).assignedUserId).toBeNull();
 });
-test("a human comment is attributed, displayed as text and safely deduplicated on replay", async ({ page, workspace }, info) => {
+commentTest("a human comment is attributed, displayed as text and safely deduplicated on replay", async ({ page, workspace }, info) => {
     const incident = await requireWrites(workspace, info); await workspace.goto(`/incidents/${incident.id}`);
     const form = page.getByRole("form", { name: "Add incident comment" });
     await form.getByRole("button", { name: "Add comment", exact: true }).click();
@@ -91,7 +95,7 @@ test("a human comment is attributed, displayed as text and safely deduplicated o
     expect((await timeline(workspace, incident.id, true)).content.filter(event => event.id === comment.id)).toHaveLength(1);
 });
 test.describe("ENGINEER", () => {
-    test.use({ identity: "engineer" });
+    test.use({ identity: "engineer", incidentLane: "engineer-claim" });
     test("an actual ENGINEER can claim and release an unassigned ongoing incident", async ({ page, workspace }, info) => {
         expect(workspace.organisation.currentUserRole).toBe("ENGINEER"); const before = await requireWrites(workspace, info);
         if (!nextOperationalState[before.status]) blocked(info, "Engineer claim fixture must be an ongoing incident");

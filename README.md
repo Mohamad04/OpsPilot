@@ -173,8 +173,22 @@ npm run build
 ```
 
 - **Backend:** integration tests run against a real PostgreSQL database in Testcontainers. They cover cross-tenant access, concurrent alert evaluation, duplicate check results and the immutable timeline.
-- **End-to-end:** a Playwright suite (`npm run e2e`) runs against the real application, with no mocks. The public pages and the login redirect pass. The logged-in scenarios still need dedicated test accounts and data, see [docs/e2e-environment-fixture-setup.md](docs/e2e-environment-fixture-setup.md).
+- **Frontend:** unit/component tests mock application networking and do not need running services. Vitest uses at most two jsdom workers; assertions and deadlines remain strict. See the [frontend reliability report](docs/frontend-regression-reliability-phase-4e.md).
+- **End-to-end:** a Playwright suite (`npm run e2e`) runs against the real application, with no mocks. Local readiness, dedicated verified identities, local provisioning and Alpha/Beta membership/isolation API checks are verified. Full authenticated browser acceptance still needs separately approved monitoring-driven incident fixtures; write/capture flags remain disabled. See [docs/e2e-environment-fixture-setup.md](docs/e2e-environment-fixture-setup.md).
 - **CI:** Jenkins runs the backend tests ([Jenkinsfile](Jenkinsfile)). There is no frontend or deployment stage yet.
+
+The [16 November 2026 security review](docs/security-review-2026-11-16.md) records
+adversarial tests for tenant isolation, permissions, JWTs, SSRF, injection, stored
+content and concurrency, plus bounded resource-abuse checks. It distinguishes
+automated evidence from unverified browser and production deployment behaviour.
+
+The [incident fixture tooling](docs/e2e-incident-fixture-infrastructure.md) defaults
+to dry-run. Its evaluator and local HTTP simulator exist only on the backend test
+classpath; production SSRF protection is unchanged. The minimum browser dataset
+is 21 Alpha incidents across five services, with no Beta incidents. Live fixture
+provisioning and browser write/capture acceptance still require separate approval.
+Current regression results and remaining blockers are recorded in the
+[Phase 4E report](docs/incident-dashboard-phase-4e.md#fixture-infrastructure-follow-up-2026-11-03).
 
 ## Configuration
 
@@ -195,6 +209,8 @@ Notes:
 - The `demo` / `demo` user exists only in the local realm file. It is meant for local development only.
 - If your Keycloak volume already contains an `opspilot` realm, the import skips it and leaves it unchanged.
 - On some Windows machines, `mvnw.cmd` fails with a PowerShell error before Maven starts. Calling a local Maven 3.9 installation directly works around it.
+
+The approved [2026-11-02 fresh schema initialisation](docs/phase-4e-database-initialization-2026-11-02.md) applied V1–V13; historical records were not recovered. [Readiness startup](docs/phase-4e-readiness-startup-2026-11-02.md), [three local E2E users](docs/phase-4e-local-user-provisioning-2026-11-02.md), and [Alpha/Beta organisation memberships](docs/phase-4e-e2e-organisations-memberships-2026-11-02.md) are now verified. The database contains 3 users, 2 organisations, 4 memberships and 2 required membership audit receipts; monitoring/incident tables remain empty. Monitoring stays paused and the readiness `--check` passes. Further monitoring/incident fixture writes require separate approval.
 
 ## Roadmap
 

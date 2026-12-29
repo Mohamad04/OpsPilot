@@ -14,7 +14,9 @@
     "e2e:install": "node tools/playwright.mjs install chromium",
     "e2e:list": "node tools/playwright.mjs test --list",
     "e2e:acceptance": "node tools/playwright.mjs test --require-complete",
-    "e2e:check-env": "node tools/check-e2e-env.mjs"
+    "e2e:check-env": "node tools/check-e2e-env.mjs",
+    "e2e:fixtures": "node tools/e2e-fixtures/cli.mjs",
+    "e2e:fixtures:test": "node --test tools/e2e-fixtures/*.test.mjs"
   },
   "dependencies": {
     "@hookform/resolvers": "^5.9.1",

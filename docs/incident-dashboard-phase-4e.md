@@ -672,3 +672,102 @@ README, the E2E setup guide, the Playwright guide and this report were updated.
 No product code, dependencies, source fixtures, private credentials or business
 records changed. No commit/push/merge occurred. Phase 4E browser acceptance is
 **not complete** and Phase 4F was not started.
+
+## Fixture infrastructure follow-up 2026-11-03
+
+The [fixture infrastructure guide](e2e-incident-fixture-infrastructure.md) replaces
+the earlier 24-Alpha/two-Beta proposal with the verified minimum: 21 Alpha
+incidents across five HTTP/TEST services, 16 historical RESOLVED and five
+independent ongoing incidents, and no Beta fixtures. All initial alerts recover;
+all services finish disabled. The dataset uses HIGH severity and empty Beta, so
+it does not independently demonstrate other severities or every isolation case.
+
+The evaluator, exact-loopback policy and simulator exist only in backend test
+sources. Production policy and API security are unchanged. The provisioner uses
+authenticated production APIs for supported operations, plus the real internal
+monitoring pipeline for manual checks. It defaults to dry-run and requires an
+explicit approval string and pinned local target for live execution. UUIDs and
+completed/pending operations are journalled in an ignored non-secret manifest;
+ambiguous outcomes stop without replay or deletion.
+
+Playwright now selects five distinct actual mutation incidents for lifecycle,
+conflict, OWNER assignment, comments and ENGINEER claim/release. Read-only
+scenarios retain E2E_INCIDENT_ID. Missing prerequisites remain blocked and strict
+acceptance still fails incomplete runs. No private configuration was populated.
+
+### Execution evidence for this implementation
+
+The actual JavaScript provisioner was exercised through real MockMvc controllers
+and the real HTTP runner/store/alert/correlation pipeline on a disposable
+PostgreSQL 18.4 Testcontainer. It produced exactly 5 services, 105 observations,
+21 recovered alerts, 21 incidents/links and 95 events; a second run performed
+zero API mutations and zero additional observations. These are disposable-test
+results, not records created in the persistent development database.
+
+The complete frontend regression suite was run without changing its assertions
+or timeouts: the final serial run reported **386 passed, 8 failed, 0 skipped**
+across 394 tests. Failures are existing UI readiness/query/timeout cases in
+Alerting, Incidents, ServicesPage and AddServicePage. An ignored `git archive HEAD
+frontend` snapshot using the same installed dependencies also failed all ten
+selected diagnostic cases (including the affected eight and two parameter
+variants); 76 unselected tests in that diagnostic run are not acceptance passes.
+No product UI or pre-existing component test was edited to conceal these failures.
+
+| Final command/check | Actual result |
+| --- | --- |
+| Cached Maven `-o verify` | **873 passed, 0 failures/errors/skips**; BUILD SUCCESS, native exit 0. Includes all 11 new backend tests and production packaging. |
+| `npm.cmd run e2e:fixtures:test` | **12 passed**, no failed/skipped tests; includes isolated PKCE callback blocking, exact target validation, journal recovery, duplicate prevention and local locking. |
+| `npm.cmd run test:run -- --maxWorkers=1` | **386 passed, 8 failed, 0 skipped**; baseline comparison and limitations described above. |
+| `npm.cmd run lint` | Passed; includes the new Node fixture scripts and excludes generated test-results. |
+| `npm.cmd run build` | Passed, including `tsc -b` and Vite production build. |
+| `npm.cmd run e2e:list` | 30 scenarios registered; no authentication, browser scenario or provisioning executed. |
+| `npm.cmd run e2e:check-env` | Expected exit 1: primary incident and five mutation IDs missing; write/demo/screenshot flags disabled. |
+| Production artefact isolation | Zero fixture helper/resource entries in the newly packaged backend JAR; zero fixture infrastructure markers in frontend dist files. |
+| Guarded backend `--check` | Passed, matching current source V1-V13; no service started. |
+| Development data verification | READ ONLY SQL: 3 users, 2 INACTIVE organisations, 4 intended memberships, 2 membership receipts; all eight monitoring/incident tables still empty. |
+| Availability/preservation | Backend/frontend/discovery HTTP 200; unauthenticated organisation API 401. Original backend/frontend PIDs and database/Keycloak container start times/mounts preserved; monitoring remains disabled. |
+
+The ignored private E2E file was not changed. No live manifest was created.
+There were no changes to production backend/frontend source, applied migrations
+or runtime dependencies. Full-suite disposable container shutdown emitted the
+previously observed closed-connection warnings; the backend test/build result
+above is successful. The frontend failures were unresolved in that run; the
+subsequent reliability follow-up below records their resolution.
+
+## Frontend regression reliability follow-up 2026-11-03
+
+The [detailed investigation](frontend-regression-reliability-phase-4e.md) records
+all eight original cases, their pre-fix stacks, individual/full/baseline outcomes
+and the fixes. No production UI, API or backend business logic changed.
+
+The verified causes were expensive document-wide accessibility queries starving
+pending work, lazy-module cold compilation inside data/UI deadlines, redundant
+large-table scans and typed fixture setup, unused one-shot mock responses surviving
+call-history resets, and waits that did not establish replacement-data readiness
+or an actual in-flight request before tenant switching.
+
+The fixes scope queries without disabling visibility checks, preload lazy modules
+for contract tests, wait for actual registry/request state, seed valid form data
+through change handlers, reset mocks, unmount before QueryClient cleanup and bound
+jsdom to two workers. All assertions remain covered. Splitting the rich incident
+case adds one metadata/permission test; no timeout was increased and no test was
+skipped or converted to an expected failure.
+
+| Verification | Actual result |
+| --- | --- |
+| Eight original cases, each in a fresh process | 8 passed; other cases intentionally unselected in those diagnostic invocations. |
+| All four affected files together | 87 passed, 0 failed/skipped. |
+| Complete frontend suite | 395 passed, 0 failed/skipped. |
+| Second complete suite, shuffled file order, seed 20261103 | 395 passed, 0 failed/skipped. |
+| Default network guard | Passed throughout the full runs; unstubbed fetch cannot reach development API/Keycloak. |
+
+Backend source and the test-only fixture infrastructure were preserved, so the
+backend suite was not rerun. The earlier 873-pass backend result remains historical
+evidence. No live provisioner, persistent fixture, membership/status change, E2E
+flag update, mutating browser scenario or screenshot was performed. Phase 4E
+browser acceptance remains incomplete and Phase 4F was not started.
+
+Live fixture writes, full authenticated browser acceptance, the six responsive
+widths and screenshots remain pending. No development fixture, organisation,
+membership, status, Keycloak setting, E2E flag or running application service was
+changed. Phase 4E is not complete; Phase 4F was not started.

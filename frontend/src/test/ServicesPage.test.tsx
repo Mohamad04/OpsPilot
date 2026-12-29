@@ -1,7 +1,7 @@
 ﻿import { StrictMode } from "react";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, act, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import userEvent from "@testing-library/user-event";
 import ServicesPage from "../pages/ServicesPage";
@@ -27,15 +27,19 @@ const services: MonitoredService[] = [payment,
     { ...payment, id: "worker", name: "Job worker", serviceType: "TCP", environment: "STAGING", owner: "Platform", enabled: false, baseUrl: "https://worker.example.com" },
     { ...payment, id: "metrics", name: "Metrics", serviceType: "SNMP", environment: "PRODUCTION", owner: "Platform", enabled: true, baseUrl: "https://metrics.example.com" },
 ];
+const clients: QueryClient[] = [];
 beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(getMonitoredServices).mockReset();
     vi.mocked(getLatestHealth).mockImplementation(async (organisationId, serviceId) => unknownHealth(organisationId, serviceId));
     fixture.organisation = { currentOrganisation: { id: "organisation-123", name: "Engineering" }, organisationsPending: false, organisationsError: null };
     vi.mocked(getMonitoredServices).mockResolvedValue(services);
 });
+afterEach(() => { cleanup(); clients.splice(0).forEach(client => client.clear()); });
 
 function renderPage(created = false) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } } });
+    clients.push(client);
     const tree = () => <StrictMode><QueryClientProvider client={client}>
         <MemoryRouter initialEntries={[{ pathname: "/services", state: created ? { createdOrganisationId: "organisation-123" } : undefined }]}><Routes>
             <Route path="/services" element={<ServicesPage />} />
@@ -47,7 +51,7 @@ function renderPage(created = false) {
     return { client, ...view, rerenderPage: () => view.rerender(tree()) };
 }
 
-async function registry() { return screen.findByRole("table"); }
+async function registry() { return screen.findByRole<HTMLTableElement>("table"); }
 function serviceLinks() { return within(screen.getByRole("table")).getAllByRole("link"); }
 
 test("loads the selected organisation's real registry with detail links and configuration badges", async () => {
@@ -116,21 +120,27 @@ test("no search matches is distinct from an empty registry and clear filters rec
 test("large registries paginate locally and search resets to the first result page", async () => {
     vi.mocked(getMonitoredServices).mockResolvedValue(Array.from({ length: 63 }, (_, index) => ({ ...payment, id: `service-${index}`, name: `Service ${String(index + 1).padStart(2, "0")}` })));
     renderPage();
-    await registry();
+    const table = await registry();
     expect(serviceLinks()).toHaveLength(25);
     const user = userEvent.setup();
-    expect(screen.getByRole("button", { name: "Previous page" })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Next page" }));
-    expect(screen.getByRole("status")).toHaveTextContent("Showing 26–50 of 63 services");
-    expect(serviceLinks()[0]).toHaveTextContent("Service 26");
-    await user.click(screen.getByRole("button", { name: "Next page" }));
+    const pagination = within(screen.getByRole("navigation", { name: "Services pagination" }));
+    const previous = pagination.getByRole("button", { name: "Previous page" });
+    const next = pagination.getByRole("button", { name: "Next page" });
+    const status = screen.getByRole("status");
+    const firstServiceLink = () => within(table.rows[1]).getByRole("link");
+    expect(previous).toBeDisabled();
+    await user.click(next);
+    expect(status).toHaveTextContent("Showing 26–50 of 63 services");
+    expect(firstServiceLink()).toHaveTextContent("Service 26");
+    await user.click(next);
     expect(serviceLinks()).toHaveLength(13);
-    expect(screen.getByRole("button", { name: "Next page" })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Previous page" }));
-    await user.type(screen.getByRole("searchbox"), "Service 63");
+    expect(next).toBeDisabled();
+    await user.click(previous);
+    await user.click(screen.getByRole("searchbox"));
+    await user.paste("Service 63");
     expect(serviceLinks()).toHaveLength(1);
-    expect(serviceLinks()[0]).toHaveTextContent("Service 63");
-    expect(screen.getByRole("status")).toHaveTextContent("Showing 1–1 of 1 services");
+    expect(firstServiceLink()).toHaveTextContent("Service 63");
+    expect(status).toHaveTextContent("Showing 1–1 of 1 services");
     expect(screen.queryByRole("navigation", { name: "Services pagination" })).not.toBeInTheDocument();
     expect(getMonitoredServices).toHaveBeenCalledTimes(1);
 });

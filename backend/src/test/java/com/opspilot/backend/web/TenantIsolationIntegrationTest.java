@@ -392,6 +392,40 @@ class TenantIsolationIntegrationTest {
         assertUnchanged();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"' OR '1'='1", "x'); DROP TABLE monitored_services; --",
+            "<img src=x onerror=alert(1)>", "<svg onload=alert(1)>"})
+    void adversarialServiceNamesRemainDataAndCannotChangeTenantScope(String payload) throws Exception {
+        String body = JSON.writeValueAsString(java.util.Map.of("name", payload, "serviceType", "HTTP",
+                "environment", "TEST", "baseUrl", "https://fixture.example.test", "healthEndpoint", "/health", "owner", payload));
+        UUID created = id(expect(call("POST", base(alpha), alice, body), 201));
+        JsonNode stored = JSON.readTree(expect(call("GET", base(alpha) + "/" + created, alice, null), 200).body());
+        assertEquals(payload, stored.get("name").asText());
+        assertEquals(payload, stored.get("owner").asText());
+        assertEquals(alpha.toString(), stored.get("organisationId").asText());
+        expect(call("GET", base(beta) + "/" + created, dual, null), 404);
+        assertEquals(4, services.count());
+        assertEquals(1, JSON.readTree(expect(call("GET", base(beta), bob, null), 200).body()).size());
+    }
+
+    @Test void boundedRegistrationBurstDocumentsAbsenceOfApplicationQuota() throws Exception {
+        // Diagnostic only: monitoring is disabled and all URLs use the reserved .test domain.
+        for (int i = 0; i < 32; i++) {
+            expect(call("POST", base(alpha), dual, CREATE.formatted("Burst fixture " + i, "burst-" + i)), 201);
+        }
+        assertEquals(35, services.count());
+        assertEquals(34, JSON.readTree(expect(call("GET", base(alpha), alice, null), 200).body()).size());
+        assertEquals(1, JSON.readTree(expect(call("GET", base(beta), bob, null), 200).body()).size());
+    }
+
+    @Test void injectedPaginationAndSortCannotBecomeDatabaseExpressions() throws Exception {
+        for (String suffix : List.of("/incidents?sort=createdAt%3BDROP%20TABLE%20incidents,desc",
+                "/incidents?page=0%20OR%201=1", "/alerts?size=2147483647", "/members?size=2147483647")) {
+            expect(call("GET", "/api/organisations/" + alpha + suffix, alice, null), 400);
+        }
+        assertUnchanged();
+    }
+
     private HttpResponse<String> call(String method, String path, String token, String body) throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).timeout(Duration.ofSeconds(15));
         if (token != null) request.header("Authorization", "Bearer " + token);

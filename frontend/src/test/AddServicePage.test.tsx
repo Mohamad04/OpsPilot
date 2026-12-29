@@ -1,7 +1,7 @@
 ﻿import { StrictMode } from "react";
-import { beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useParams } from "react-router";
 import userEvent from "@testing-library/user-event";
 import { createMonitoredService } from "../api/monitoredServiceApi";
@@ -17,15 +17,20 @@ const fixture = vi.hoisted(() => ({ organisation: {
 vi.mock("../hooks/useOrganisation", () => ({ useOrganisation: () => fixture.organisation }));
 const created: MonitoredService = { id: "new-service", organisationId: "organisation-123", name: "Payments API", serviceType: "HTTP", environment: "PRODUCTION", baseUrl: "https://payments.example.com", healthEndpoint: "/health", enabled: true, owner: "Payments team" };
 const request = { name: created.name, serviceType: created.serviceType, environment: created.environment, baseUrl: created.baseUrl, healthEndpoint: created.healthEndpoint, owner: created.owner };
+const clients: QueryClient[] = [];
 
 beforeEach(() => {
     vi.clearAllMocks();
+    // Call-history clearing alone retains unconsumed mockRejectedValueOnce responses.
+    vi.mocked(createMonitoredService).mockReset();
     fixture.organisation = { currentOrganisation: { id: "organisation-123", name: "Engineering" }, organisationsPending: false, organisationsError: null };
     vi.mocked(createMonitoredService).mockResolvedValue(created);
 });
+afterEach(() => { cleanup(); clients.splice(0).forEach(client => client.clear()); });
 function CreatedRoute() { return <h1>Created service {useParams().id}</h1>; }
 function renderPage() {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+    clients.push(client);
     const tree = () => <StrictMode><QueryClientProvider client={client}><MemoryRouter initialEntries={["/services/new"]}><Routes>
         <Route path="/services/new" element={<AddServicePage />} />
         <Route path="/services/:id" element={<CreatedRoute />} />
@@ -36,12 +41,13 @@ function renderPage() {
 }
 async function fillForm() {
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText("Name"), created.name);
-    await user.type(screen.getByLabelText("Owner"), created.owner);
+    // Seed valid inputs through their change handlers; typing/blur has dedicated tests.
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: created.name } });
+    fireEvent.change(screen.getByLabelText("Owner"), { target: { value: created.owner } });
     await user.selectOptions(screen.getByLabelText("Service type"), "HTTP");
     await user.selectOptions(screen.getByLabelText("Environment"), "PRODUCTION");
-    await user.type(screen.getByLabelText("Base URL"), created.baseUrl);
-    await user.type(screen.getByLabelText("Health Endpoint"), created.healthEndpoint);
+    fireEvent.change(screen.getByLabelText("Base URL"), { target: { value: created.baseUrl } });
+    fireEvent.change(screen.getByLabelText("Health Endpoint"), { target: { value: created.healthEndpoint } });
     return user;
 }
 
@@ -188,6 +194,7 @@ test("an old tenant's pending creation cannot navigate or overwrite the new tena
     const invalidate = vi.spyOn(client, "invalidateQueries");
     const user = await fillForm();
     await user.click(screen.getByRole("button", { name: "Add service" }));
+    await waitFor(() => expect(createMonitoredService).toHaveBeenCalledExactlyOnceWith("organisation-123", request));
     fixture.organisation.currentOrganisation = { id: "second", name: "Second team" };
     rerenderPage();
     await user.type(screen.getByLabelText("Name"), "New tenant draft");

@@ -1,16 +1,18 @@
 import { expect, test } from "vitest";
 import { inspectE2EEnvironment } from "./environment";
+import { incidentKeys } from "./incident-fixtures";
 
 const complete = () => ({ E2E_USERNAME: "dedicated-owner", E2E_PASSWORD: "owner-secret-sentinel",
     E2E_ENGINEER_USERNAME: "dedicated-engineer", E2E_ENGINEER_PASSWORD: "engineer-secret-sentinel",
     E2E_VIEWER_USERNAME: "dedicated-viewer", E2E_VIEWER_PASSWORD: "viewer-secret-sentinel",
     E2E_ORGANISATION_ID: "11111111-1111-4111-8111-111111111111", E2E_INCIDENT_ID: "22222222-2222-4222-8222-222222222222",
     E2E_SECOND_ORGANISATION_ID: "33333333-3333-4333-8333-333333333333", E2E_ASSIGNEE_USER_ID: "44444444-4444-4444-8444-444444444444",
+    ...Object.fromEntries(Object.values(incidentKeys).map(key => [key, crypto.randomUUID()])),
     E2E_ALLOW_WRITES: "1", E2E_DATA_IS_DEMO: "1", E2E_SCREENSHOTS: "1" });
 test("missing prerequisites are named without inventing credentials or resource IDs", () => {
     const result = inspectE2EEnvironment({});
     expect(result.configurationComplete).toBe(false); expect(result.liveVerificationPerformed).toBe(false);
-    expect(result.checks.filter(item => item.status === "missing")).toHaveLength(10);
+    expect(result.checks.filter(item => item.status === "missing")).toHaveLength(15);
     expect(result.checks.find(item => item.name === "E2E_ALLOW_WRITES")?.status).toBe("disabled");
 });
 test("complete local format never claims credentials or fixtures were authenticated", () => {

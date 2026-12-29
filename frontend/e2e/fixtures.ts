@@ -2,6 +2,8 @@ import { test as base, expect } from "@playwright/test";
 import type { Page, TestInfo } from "@playwright/test";
 import { z } from "zod";
 import { incidentSchema, incidentEventPageSchema, incidentPageSchema, membershipContextSchema } from "../src/types/Incident";
+import { MissingIncidentFixture, selectIncidentId } from "./incident-fixtures";
+import type { IncidentLane } from "./incident-fixtures";
 
 export { expect };
 export const apiOrigin = new URL(process.env.E2E_API_URL ?? "http://localhost:8080").origin;
@@ -9,7 +11,7 @@ export const keycloakOrigin = new URL(process.env.E2E_KEYCLOAK_URL ?? "http://lo
 const organisationSchema = z.object({ id: z.uuid(), name: z.string(), slug: z.string() }).extend(membershipContextSchema.shape);
 export type Organisation = z.infer<typeof organisationSchema>;
 export type ApiResult = { status: number; body: unknown };
-type Session = { organisations: Organisation[]; api: (method: string, path: string, body?: unknown, idempotencyKey?: string) => Promise<ApiResult> };
+type Session = { organisations: Organisation[]; incidentId?: string; api: (method: string, path: string, body?: unknown, idempotencyKey?: string) => Promise<ApiResult> };
 export type Workspace = Session & { organisation: Organisation; goto: (path: string) => Promise<void>; incident: () => Promise<z.infer<typeof incidentSchema>> };
 export function blocked(info: TestInfo, reason: string): never {
     info.annotations.push({ type: "blocked", description: reason });
@@ -20,9 +22,16 @@ export async function noOverflow(page: Page) {
     const bounds = await page.evaluate(() => ({ width: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
     expect(bounds.scroll).toBeLessThanOrEqual(bounds.width + 1);
 }
-export const test = base.extend<{ identity: "operator" | "engineer" | "viewer"; session: Session; workspace: Workspace }>({
+export const test = base.extend<{ identity: "operator" | "engineer" | "viewer"; incidentLane: IncidentLane; session: Session; workspace: Workspace }>({
     identity: ["operator", { option: true }],
-    session: async ({ page, identity }, run, info) => {
+    incidentLane: ["read", { option: true }],
+    session: async ({ page, identity, incidentLane }, run, info) => {
+        let incidentId: string | undefined;
+        try { incidentId = selectIncidentId(process.env, incidentLane); }
+        catch (error) {
+            if (error instanceof MissingIncidentFixture) blocked(info, error.message);
+            throw error;
+        }
         const prefix = identity === "operator" ? "E2E" : `E2E_${identity.toUpperCase()}`;
         const username = process.env[`${prefix}_USERNAME`], password = process.env[`${prefix}_PASSWORD`];
         if (!username || !password) blocked(info, `Missing ${prefix}_USERNAME / ${prefix}_PASSWORD for a dedicated identity`);
@@ -58,7 +67,7 @@ export const test = base.extend<{ identity: "operator" | "engineer" | "viewer"; 
             if (!/^\/api\/organisations(?:\/|\?|$)/.test(path) || path.includes("..")) throw new Error("Unsupported test API path");
             if (method !== "GET") {
                 const org = organisations.find(item => item.id === process.env.E2E_ORGANISATION_ID);
-                const prefix = `/api/organisations/${org?.id}/incidents/${process.env.E2E_INCIDENT_ID}/`;
+                const prefix = `/api/organisations/${org?.id}/incidents/${incidentId}/`;
                 if (process.env.E2E_ALLOW_WRITES !== "1" || !org?.slug.startsWith("opspilot-e2e-") || !path.startsWith(prefix)
                     || !["PATCH", "POST"].includes(method) || !/\/(status|assignee|comments)$/.test(path)) throw new Error("Write request is outside the explicitly designated E2E fixture");
             }
@@ -68,7 +77,7 @@ export const test = base.extend<{ identity: "operator" | "engineer" | "viewer"; 
                 ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
             return { status: response.status, body: await response.json() };
         };
-        await run({ organisations, api });
+        await run({ organisations, api, incidentId });
         bearer = "";
         // Context/page close automatically; no storageState, cookies or access tokens are saved to disk.
     },
@@ -85,7 +94,7 @@ export const test = base.extend<{ identity: "operator" | "engineer" | "viewer"; 
             await expect(selector).toHaveValue(organisation.id);
         };
         const incident = async () => {
-            const id = process.env.E2E_INCIDENT_ID;
+            const id = session.incidentId;
             if (!id) blocked(info, "Missing E2E_INCIDENT_ID for a disposable incident created by real alert correlation");
             const response = await session.api("GET", `/api/organisations/${organisation.id}/incidents/${z.uuid().parse(id)}`);
             expect(response.status).toBe(200);

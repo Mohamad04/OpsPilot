@@ -1,5 +1,11 @@
 # Automatic user provisioning
 
+The [2026-11-02 dedicated E2E provisioning run](phase-4e-local-user-provisioning-2026-11-02.md)
+verified this real contract for three approved accounts: HTTP 200, stable local
+UUIDs on repeat calls, verified subject associations and no organisation or
+membership creation. The earlier implementation/test evidence below is retained
+with its original dates; no new product behaviour was added by that run.
+
 After Keycloak authentication, OpsPilot now provisions the local user before
 mounting React's organisation provider. No packages, schema changes, migrations,
 organisation roles, or memberships are added by provisioning.

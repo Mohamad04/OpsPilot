@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { incidentKeys } from "./incident-fixtures.ts";
 
 type Environment = Record<string, string | undefined>;
 type Status = "missing" | "invalid" | "present" | "default" | "disabled";
@@ -17,10 +18,17 @@ export function inspectE2EEnvironment(environment: Environment) {
             entry.status = "invalid"; entry.message = "Use distinct dedicated identities for operational, ENGINEER and VIEWER access.";
         }
     }
-    for (const name of ["E2E_ORGANISATION_ID", "E2E_INCIDENT_ID", "E2E_SECOND_ORGANISATION_ID", "E2E_ASSIGNEE_USER_ID"]) {
+    for (const name of ["E2E_ORGANISATION_ID", "E2E_INCIDENT_ID", "E2E_SECOND_ORGANISATION_ID", "E2E_ASSIGNEE_USER_ID", ...Object.values(incidentKeys)]) {
         const value = environment[name];
         add(name, !value ? "missing" : z.uuid().safeParse(value).success ? "present" : "invalid",
             !value ? "Supply the real, approved fixture UUID after provisioning." : "Must be a local OpsPilot resource UUID; existence and access are not verified here.");
+    }
+    const mutationIds = Object.values(incidentKeys).map(key => environment[key]?.toLowerCase()).filter(Boolean);
+    if (new Set(mutationIds).size !== mutationIds.length) {
+        for (const key of Object.values(incidentKeys)) {
+            const entry = checks.find(item => item.name === key)!;
+            entry.status = "invalid"; entry.message = "Use distinct incident UUIDs for independent mutation scenarios.";
+        }
     }
     if (environment.E2E_ORGANISATION_ID && environment.E2E_SECOND_ORGANISATION_ID
         && environment.E2E_ORGANISATION_ID.toLowerCase() === environment.E2E_SECOND_ORGANISATION_ID.toLowerCase()) {

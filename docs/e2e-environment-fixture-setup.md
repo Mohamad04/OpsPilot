@@ -1,5 +1,34 @@
 # Phase 4E — Dedicated E2E environment and fixture setup
 
+## Latest setup status — 2026-11-02
+
+All three dedicated Keycloak identities authenticate with verified email claims.
+The approved [local-user provisioning](phase-4e-local-user-provisioning-2026-11-02.md)
+created exactly three ACTIVE OpsPilot users and verified idempotency, subject
+associations and empty organisation lists. Backend/frontend readiness is verified,
+with monitoring disabled for the running backend process.
+
+The separately approved [organisation/membership setup](phase-4e-e2e-organisations-memberships-2026-11-02.md)
+created and verified these dedicated resources:
+
+| Fixture variable | Actual verified value |
+| --- | --- |
+| `E2E_ORGANISATION_ID` (Alpha) | `1bed9132-041e-4ccc-b39c-b8812dd8208f` |
+| `E2E_SECOND_ORGANISATION_ID` (Beta) | `c98e88a0-a767-4daa-b67a-7ec96efd67e2` |
+| `E2E_ASSIGNEE_USER_ID` (Alpha ENGINEER) | `2248e78d-e7cd-4027-ab1c-9113d0deb719` |
+| `E2E_INCIDENT_ID` | Still blank; no incident exists. |
+
+Alpha has OWNER/ENGINEER/VIEWER; Beta has only OWNER. Actual server identity/role
+contexts, directories, READ ONLY SQL and ten cross-tenant GET denials were verified.
+Both organisations retain the domain's INACTIVE creation default; no activation
+route was invented or invoked. Reuse these verified resources rather than creating
+duplicates. The existing private file contains only the three approved UUID updates.
+
+Monitoring/incident fixtures are not provisioned and all write/demo/screenshot
+flags remain disabled. The checker exits 1 for the missing incident and consent
+gates. Earlier dated results and the original preparation instructions below are
+historical; they are not evidence that these remaining fixtures exist.
+
 ## Readiness recheck — 2026-10-29
 
 Phase 4D.5's production membership API is present. This subsequent run used only
@@ -152,71 +181,26 @@ creation remain operator prerequisites. **No identities or memberships were
 provisioned during the Phase 4D.5 implementation**, and no earlier blocked browser
 scenario is reclassified as passed.
 
-## Step 3 — Deterministic dataset design (not provisioned)
+## Step 3 ? Deterministic dataset and test-only evaluation
 
-The following is the target fixture specification, **not observed live data**.
-Each incident originates from an actual ACTIVE alert. Use one HTTP service per
-initial incident: repeated outages on the same service correlate into its still
-ongoing incident and will not reliably produce enough pagination records.
+The verified minimum for the current browser contracts is **21 Alpha incidents
+across five HTTP/TEST services and no Beta incidents**: 16 historical RESOLVED
+incidents and five independent ongoing/unassigned incidents. All alerts recover;
+all services are disabled before browser mutation tests. Both organisations keep
+their INACTIVE default. No activation is required by the inspected workflows.
 
-| Tenant | Target incidents | Purpose |
-| --- | --- | --- |
-| Alpha | 1 OPEN, unassigned HIGH incident whose alert has recovered | `E2E_INCIDENT_ID`: lifecycle, 409, assignment, comments and screenshots. |
-| Alpha | 7 further OPEN incidents, mixed severities, with ACTIVE alerts | Active/history distinctions and alert evidence. |
-| Alpha | 8 RESOLVED incidents with recovered alerts, including HIGH | Status/severity filters with nonempty matching records. |
-| Alpha | 8 CLOSED incidents with recovered alerts | Historical state and creation sorting. |
-| Beta | 1 OPEN with ACTIVE alert; 1 RESOLVED with recovered alert | Independent tenant records/cache checks. |
+The [fixture infrastructure guide](e2e-incident-fixture-infrastructure.md) defines
+the exact 105 observations, 21 recovered alerts, 95 initial timeline events,
+authenticated APIs, test-only loopback simulator/evaluator, journal and approval
+boundary. It replaces the earlier 24-Alpha/two-Beta public-tunnel proposal.
+Production SSRF policy remains unchanged; no public endpoint or global scheduler
+is required. Code and disposable tests are authorised; live provisioning has not
+been executed.
 
-Alpha has **24 real incident records**, giving two UI pages at size 20. Dataset
-ordering is based on real creation timestamps and the backend's UUID tie-breaker;
-do not backdate records or modify database clocks. Vary actual alert-rule
-severities across LOW/MEDIUM/HIGH/CRITICAL using the existing rule API.
-
-Every source service must have `serviceType=HTTP`, `environment=TEST` and a name
-starting with `opspilot-e2e-`. Capture service/alert/incident IDs in a non-secret
-run manifest during authorised setup. Only manifest-owned
-resources may be changed or cleaned up by that process. Do not put credentials
-or access tokens in the manifest.
-
-### Supported simulation procedure after authorisation
-
-1. Use the existing [Node HTTP demo](../tools/alert-e2e-demo/README.md) and a new
-   approved public HTTPS tunnel/endpoint you control. Do not reuse historical
-   URLs/PIDs or point tests at the portfolio/production website. Loopback/private
-   outbound targets remain forbidden by OpsPilot's SSRF policy.
-2. Register the dedicated TEST services through the actual monitored-service API
-   while the demo is UP. Configure the intended severity per service, retaining
-   the normal failure/recovery thresholds (3/2). Wait for persisted UP evidence
-   for every service by polling the authorised latest/history APIs.
-3. Switch the controlled demo to DOWN. Poll persisted evidence until each service
-   has the qualifying consecutive DOWN checks, one ACTIVE alert and its linked
-   OPEN incident. Do not insert health-check results, alerts or incidents.
-4. Disable monitoring on the eight services whose alerts should stay ACTIVE
-   (seven Alpha, one Beta), after verifying their alerts/incidents exist. This
-   preserves actual failure evidence; disabled is configuration, not healthy.
-5. Restore the demo to UP for the remaining services. Poll until two accepted UP
-   observations resolve each alert. Incident recovery does not automatically
-   resolve the incident; the target OPEN incident stays OPEN.
-6. Use the existing lifecycle API for historical fixtures only: OPEN →
-   ACKNOWLEDGED → RESOLVED, then CLOSED where required. Read the current version
-   before every PATCH and send its actual `expectedVersion`. Active linked
-   alerts must prevent resolution/closure; never bypass that rule.
-7. Pause monitoring on the remaining incident-source services. Confirm the primary
-   write fixture is ongoing/unassigned and its associated service is HTTP/TEST,
-   correctly prefixed and disabled. This prevents background monitoring from
-   introducing nondeterministic incident version changes during write tests.
-8. Optionally add a separate suite-owned TEST service for live UP observations
-   during dashboard capture, while its controlled HTTPS endpoint remains running.
-   Disable and re-read that service before stopping the temporary endpoint/tunnel.
-   Paused historical observations must never be presented as live healthy checks.
-
-Use bounded, condition-based polling keyed by actual result/alert/incident IDs,
-with a deadline derived from configured scheduler timing and request bounds.
-There is no fixed sleep that proves an alert/incident was created. Capture a
-failure and stop if a predicate is not reached; never replace it with fake data.
-
-The process is deliberately held at the administrator prerequisite in this run.
-No tunnel/server, fixture simulation or programmatic data provisioning was started.
+The minimum dataset uses HIGH severity and an empty Beta collection. It meets
+the current assertions but does not independently demonstrate all severities or
+every form of populated cross-tenant resource isolation. UUIDs and timestamps
+must come from actual application responses; never insert or backdate records.
 
 ### Verified API surface to use
 
@@ -248,7 +232,7 @@ must still originate from supported monitoring and correlation workflows.
 
 ## Step 4 — Complete the existing environment variables
 
-No new environment variable names were introduced.
+The five independent mutation IDs below are additional to the original configuration. The existing ignored local file has not been changed by the infrastructure task.
 
 | Existing variables | Source/condition |
 | --- | --- |
@@ -260,6 +244,7 @@ No new environment variable names were introduced.
 | `E2E_SECOND_ORGANISATION_ID` | Real distinct Beta UUID; operator belongs to both. |
 | `E2E_INCIDENT_ID` | Primary ongoing, unassigned Alpha incident UUID with quiet TEST source service. |
 | `E2E_ASSIGNEE_USER_ID` | Engineer's **local** OpsPilot UUID; eligible member and different from operator. |
+| `E2E_LIFECYCLE_INCIDENT_ID`, `E2E_CONFLICT_INCIDENT_ID`, `E2E_OWNER_ASSIGNMENT_INCIDENT_ID`, `E2E_COMMENT_INCIDENT_ID`, `E2E_ENGINEER_CLAIM_INCIDENT_ID` | Five distinct actual ongoing incidents from the approved provisioner's manifest; no fallback to the read ID. |
 | `E2E_ALLOW_WRITES` | Leave 0 until approved suite-owned fixtures exist; then 1 for write acceptance. |
 | `E2E_DATA_IS_DEMO`, `E2E_SCREENSHOTS` | Leave 0 until visible data is reviewed as clean demo data; then 1 to permit captures. |
 | `E2E_REQUIRE_COMPLETE` | Template 0 is valid; `e2e:acceptance` forces strict completion regardless. |

@@ -176,6 +176,12 @@ npm run build
 - **End-to-end :** une suite Playwright (`npm run e2e`) tourne sur l'application réelle, sans mocks. Les pages publiques et la redirection de connexion passent. Les scénarios connectés nécessitent encore des comptes et des données de test dédiés, voir [docs/e2e-environment-fixture-setup.md](docs/e2e-environment-fixture-setup.md).
 - **CI :** Jenkins lance les tests backend ([Jenkinsfile](Jenkinsfile)). Il n'y a pas encore d'étape frontend ni de déploiement.
 
+Le [rapport de sécurité du 16 novembre 2026](docs/security-review-2026-11-16.md)
+(en anglais) décrit les tests d'isolation, de droits, de JWT, de SSRF, d'injection,
+de contenu stocké et de concurrence, ainsi que des essais limités d'abus de
+ressources. Il distingue les résultats automatisés des comportements navigateur
+et du déploiement en production qui restent à vérifier.
+
 ## Configuration
 
 | Variable | Valeur par défaut | Rôle |

@@ -9,5 +9,7 @@ export default defineConfig({
     include: ["src/**/*.{test,spec}.{ts,tsx}", "e2e/**/*.unit.ts"],
     environment: "jsdom",
     setupFiles: "./src/test/setup.ts",
+    // Bound jsdom CPU/memory contention on local and CI runners without relaxing test deadlines.
+    maxWorkers: 2,
   },
 });

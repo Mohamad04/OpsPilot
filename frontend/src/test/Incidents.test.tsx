@@ -1,10 +1,13 @@
 import { StrictMode } from "react";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { keepPreviousData, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "../App";
+// These contract tests cover rendering/data flow, not Vite cold-compilation latency.
+import "../pages/IncidentsPage";
+import "../pages/IncidentDetailsPage";
 import { OrganisationProvider } from "../context/OrganisationProvider";
 import { getAccessToken } from "../auth/auth";
 import { incidentKeys } from "../hooks/useIncidents";
@@ -55,52 +58,70 @@ beforeEach(() => {
         return json({}, 404);
     });
 });
-afterEach(() => { clients.splice(0).forEach(client => client.clear()); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); clients.splice(0).forEach(client => client.clear()); vi.unstubAllGlobals(); });
 function mount(path = "/incidents", client = new QueryClient({ defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false, placeholderData: keepPreviousData } } })) {
     clients.push(client);
     render(<StrictMode><QueryClientProvider client={client}><OrganisationProvider><MemoryRouter initialEntries={[path]}><App /></MemoryRouter></OrganisationProvider></QueryClientProvider></StrictMode>);
     return client;
 }
 const registry = () => screen.getByRole("region", { name: "Incident registry" });
+const main = () => within(document.getElementById("main-content")!);
+async function readyRegistry() {
+    const region = await main().findByRole("region", { name: "Incident registry" });
+    await waitFor(() => expect(region).toHaveAttribute("aria-busy", "false"));
+    return within(region);
+}
+function incidentLink(title: string) {
+    const anchor = within(registry()).getByText(title, { selector: "a" });
+    return within(anchor.parentElement!).getByRole("link", { name: title });
+}
 const calls = (path = base) => fetchMock.mock.calls.filter(([url]) => new URL(url).pathname === path);
 function deferred() { let resolve!: (value: Response) => void; const promise = new Promise<Response>(done => { resolve = done; }); return { resolve, promise }; }
 
 test("registry shows actual ongoing/historical incidents and routes to full details and timeline", async () => {
     mount();
-    const link = await screen.findByRole("link", { name: "Payments availability incident" });
+    await readyRegistry();
+    const link = incidentLink("Payments availability incident");
     expect(within(registry()).getByText("Open")).toBeInTheDocument(); expect(within(registry()).getAllByText("Resolved").length).toBeGreaterThan(0);
     expect(within(registry()).getAllByText("Payments API")).toHaveLength(2);
     expect(within(registry()).getByText(/Ongoing incident/)).toBeInTheDocument(); expect(within(registry()).getByText(/Historical incident/)).toBeInTheDocument();
     await userEvent.click(link);
-    expect(await screen.findByRole("heading", { name: "Payments availability incident" })).toBeInTheDocument();
-    expect(await screen.findByRole("heading", { name: "Incident created" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Payments API" })).toHaveAttribute("href", `/services/${SERVICE}`);
-    expect(screen.getByText("Not acknowledged")).toBeInTheDocument(); expect(screen.getByText("No resolution recorded")).toBeInTheDocument();
-    expect(screen.getByText(INCIDENT)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Acknowledged" })).not.toBeInTheDocument();
-    expect(screen.getByText(/permissions are unavailable/)).toBeInTheDocument();
+    expect(await main().findByRole("heading", { name: "Payments availability incident" })).toBeInTheDocument();
+    expect(await main().findByRole("heading", { name: "Incident created" })).toBeInTheDocument();
+
 });
+test("incident details retain service metadata and deny controls without membership context", async () => {
+    mount(`/incidents/${INCIDENT}`);
+    await main().findByRole("heading", { name: "Payments availability incident" });
+    expect(main().getByRole("link", { name: "Payments API" })).toHaveAttribute("href", `/services/${SERVICE}`);
+    expect(main().getByText("Not acknowledged")).toBeInTheDocument(); expect(main().getByText("No resolution recorded")).toBeInTheDocument();
+    expect(main().getByText(INCIDENT)).toBeInTheDocument();
+    expect(main().queryByRole("button", { name: "Acknowledged" })).not.toBeInTheDocument();
+    expect(main().getByText(/permissions are unavailable/)).toBeInTheDocument();
+});
+
 test("status, severity, service and sorting are applied on the server and Clear resets them", async () => {
-    mount(); await screen.findByRole("link", { name: "Payments availability incident" });
-    await userEvent.selectOptions(screen.getByLabelText("Status"), "RESOLVED"); await userEvent.selectOptions(screen.getByLabelText("Severity"), "LOW");
-    await userEvent.selectOptions(screen.getByLabelText("Affected service"), SERVICE); await userEvent.selectOptions(screen.getByLabelText("Created"), "createdAt,asc");
-    await userEvent.click(screen.getByRole("button", { name: "Apply filters" }));
-    await waitFor(() => expect(within(registry()).queryByText("Payments availability incident")).not.toBeInTheDocument());
+    mount(); await readyRegistry(); incidentLink("Payments availability incident");
+    await userEvent.selectOptions(main().getByLabelText("Status"), "RESOLVED"); await userEvent.selectOptions(main().getByLabelText("Severity"), "LOW");
+    await userEvent.selectOptions(main().getByLabelText("Affected service"), SERVICE); await userEvent.selectOptions(main().getByLabelText("Created"), "createdAt,asc");
+    await userEvent.click(main().getByRole("button", { name: "Apply filters" }));
+    await readyRegistry();
+    expect(within(registry()).queryByText("Payments availability incident")).not.toBeInTheDocument();
     expect(within(registry()).getByText("Recovered outage")).toBeInTheDocument();
     const params = new URL(calls().at(-1)![0]).searchParams;
     expect(Object.fromEntries(params)).toEqual({ status: "RESOLVED", severity: "LOW", serviceId: SERVICE, page: "0", size: "20", sort: "createdAt,asc" });
-    await userEvent.click(screen.getByRole("button", { name: "Clear filters" })); await screen.findByRole("link", { name: "Payments availability incident" });
-    expect(screen.getByLabelText("Status")).toHaveValue(""); expect(new URL(calls().at(-1)![0]).searchParams.has("serviceId")).toBe(false);
+    await userEvent.click(main().getByRole("button", { name: "Clear filters" })); await readyRegistry(); incidentLink("Payments availability incident");
+    expect(main().getByLabelText("Status")).toHaveValue(""); expect(new URL(calls().at(-1)![0]).searchParams.has("serviceId")).toBe(false);
 });
 test("pagination is bounded, server-driven and resets after filters change", async () => {
     records[ORG] = Array.from({ length: 21 }, (_, index) => incidentFixture({ id: `${(index + 1).toString(16).padStart(8, "0")}-aaaa-4aaa-8aaa-aaaaaaaaaaaa`, title: `Outage ${index + 1}` }));
-    mount(); await screen.findByRole("link", { name: "Outage 21" });
-    const pages = () => screen.getByRole("navigation", { name: "Incident pages" });
+    mount(); await readyRegistry(); incidentLink("Outage 21");
+    const pages = () => main().getByRole("navigation", { name: "Incident pages" });
     expect(within(pages()).getByRole("button", { name: "Previous" })).toBeDisabled();
     await userEvent.click(within(pages()).getByRole("button", { name: "Next" }));
     await waitFor(() => expect(within(registry()).getAllByRole("link", { name: /^Outage / })).toHaveLength(1));
     expect(new URL(calls().at(-1)![0]).searchParams.get("page")).toBe("1"); expect(within(pages()).getByRole("button", { name: "Next" })).toBeDisabled();
-    await userEvent.selectOptions(screen.getByLabelText("Status"), "OPEN"); await userEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+    await userEvent.selectOptions(main().getByLabelText("Status"), "OPEN"); await userEvent.click(main().getByRole("button", { name: "Apply filters" }));
     await waitFor(() => expect(new URL(calls().at(-1)![0]).searchParams.get("page")).toBe("0"));
 });
 test("empty, filtered-empty, loading, error and manual retry states are honest", async () => {
@@ -134,7 +155,7 @@ test("list switching hides old data even with keepPreviousData and discards late
     expect(screen.getByRole("heading", { name: "Incidents" }).parentElement).toHaveTextContent("Beta operations");
 });
 test("switching organisation clears filters, page and service deep-link scope", async () => {
-    mount(`/incidents?serviceId=${SERVICE}`); await screen.findByRole("link", { name: "Payments availability incident" });
+    mount(`/incidents?serviceId=${SERVICE}`); await within(screen.getByRole("main")).findByRole("link", { name: "Payments availability incident" });
     expect(screen.getByLabelText("Affected service")).toHaveValue(SERVICE);
     await userEvent.selectOptions(screen.getByLabelText("Status"), "RESOLVED"); await userEvent.click(screen.getByRole("button", { name: "Apply filters" }));
     await screen.findByRole("link", { name: "Recovered outage" });

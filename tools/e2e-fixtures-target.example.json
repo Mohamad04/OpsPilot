@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "apiOrigin": "http://127.0.0.1:8080",
+  "organisationId": "1bed9132-041e-4ccc-b39c-b8812dd8208f",
+  "betaId": "c98e88a0-a767-4daa-b67a-7ec96efd67e2",
+  "ownerId": "e5811a46-3e51-4212-8705-86e93a5e22f6",
+  "engineerId": "2248e78d-e7cd-4027-ab1c-9113d0deb719",
+  "viewerId": "708ba944-35df-4782-971d-9964ea4e2b3a",
+  "jdbcUrl": "jdbc:postgresql://127.0.0.1:5432/opspilot",
+  "container": "opspilot-postgres-1",
+  "volume": "opspilot_postgres_data",
+  "systemIdentifier": "REQUIRES_READ_ONLY_VERIFICATION",
+  "backendPid": 0
+}
